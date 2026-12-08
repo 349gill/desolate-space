@@ -36,7 +36,6 @@ public:
             if (gravity.disabledTimer == 0) {
                 move.velocity.y += gravity.acceleration.y * (move.velocity.y > 0.f ? 1.5f : 1.f);
                 move.velocity.y = std::min(move.velocity.y, 30.f);
-
                 if (entManager.template HasComponent<InputComponent>(id) &&
                     !box.onGround && (box.onLeftWall || box.onRightWall) && move.velocity.y > 3.f) {
                     move.velocity.y = 3.f;

@@ -33,7 +33,6 @@ public:
             loc.loc.x += move.velocity.x;
             loc.loc.y += move.velocity.y;
 
-
         }
         return kContinue; 
     }

@@ -20,6 +20,7 @@ public:
         static std::string name("SpriteSystem");
         return name;
     }
+
     bool IsRenderSystem() const override { return true; }
 
     tSystemReturn Run(EngineView<Components...>* engine, SceneView<Components...>* scene) override {
@@ -41,8 +42,11 @@ public:
 
         for (const Entity& e : em) {
             EntityID id = e.GetID();
-            if (!em.template HasComponent<SpriteComponent>(id)) continue;
+            if (!em.template HasComponent<SpriteComponent>(id)) 
+                continue;
+
             const auto& sc = em.template GetComponent<SpriteComponent>(id);
+
             if (sc.worldSpace && !sc.tileHorizontal && !em.template HasComponent<LocationComponent>(id)) {
                 continue;
             }
@@ -73,7 +77,10 @@ public:
             float v0 = static_cast<float>(tr.position.y);
             float u1 = u0 + static_cast<float>(tr.size.x);
             float v1 = v0 + static_cast<float>(tr.size.y);
-            if (flipX) std::swap(u0, u1);
+
+            if (flipX) 
+                std::swap(u0, u1);
+
             sf::Vector2f t0{u0, v0}, t1{u1, v0}, t2{u1, v1}, t3{u0, v1};
             if (rotate90) {
                 t0 = {u0, v1};
@@ -139,5 +146,4 @@ public:
         return kContinue;
     }
 };
-
 }

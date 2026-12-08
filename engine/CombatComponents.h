@@ -33,10 +33,9 @@ struct ProjectileComponent {
     int lifetime = 75;
     float splashRadius = 0.f;
     bool isAirstrike = false;
-    ProjectileComponent(bool player = true, int dmg = 1, int life = 75,
-                        float splash = 0.f, bool airstrike = false)
+    ProjectileComponent(bool player = true, int dmg = 1, int life = 75, float splash = 0.f, bool airstrike = false)
         : fromPlayer(player), damage(dmg), lifetime(life),
-          splashRadius(splash), isAirstrike(airstrike) {}
+        splashRadius(splash), isAirstrike(airstrike) {}
 };
 
 struct EnemyComponent {
