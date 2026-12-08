@@ -181,7 +181,7 @@ static void LaunchGameplay(EngineV* engine) {
         std::vector<SpriteID> ids;
         for (int c = 0; c < count; ++c) {
             ids.push_back(sp.RegisterTexture(
-                gPath + "enemies_clean.png",
+                gPath + "enemies.png",
                 {{static_cast<float>(c) * 48.f, static_cast<float>(row) * 48.f}, 48.f, 48.f}));
         }
         return ids;
@@ -452,10 +452,72 @@ static void LaunchGameplay(EngineV* engine) {
             [](EngineV* e) { e->PopScene(); },
             [](EngineV* e) { e->ClearScenes(); e->AddScene(BuildMainMenu(e)); }));
     };
-    auto onEnd = [](EngineV* eng, bool won) {
+
+    std::weak_ptr<ECSEngine::SceneView<COMPONENTS>> weakScene = scene;
+    auto onEnd = [weakScene](EngineV* eng, bool won) {
+        auto onConfirm = [weakScene, won](EngineV* e) {
+            if (won) {
+                e->ClearScenes();
+                LaunchGameplay(e);
+                return;
+            }
+            auto sc = weakScene.lock();
+            if (!sc) {
+                e->ClearScenes();
+                LaunchGameplay(e);
+                return;
+            }
+            auto& em = sc->GetEntityManager();
+            Point2D spawnPoint{200.f, 600.f};
+            for (EntityID id = 0; id < em.Size(); ++id) {
+                if (!em.IsValid(id)) continue;
+                if (em.HasComponent<ECSEngine::ProjectileComponent>(id)) {
+                    em.RemoveEntity(id);
+                    continue;
+                }
+                if (!em.HasComponent<ECSEngine::InputComponent>(id)) continue;
+                auto& inp = em.GetComponent<ECSEngine::InputComponent>(id);
+                inp.keydown.reset();
+                inp.lastKeydown.reset();
+                if (em.HasComponent<ECSEngine::RespawnComponent>(id) &&
+                    em.HasComponent<ECSEngine::LocationComponent>(id)) {
+                    spawnPoint = em.GetComponent<ECSEngine::RespawnComponent>(id).loc;
+                    em.GetComponent<ECSEngine::LocationComponent>(id).loc = spawnPoint;
+                    if (em.HasComponent<ECSEngine::CollisionComponent>(id)) {
+                        auto& col = em.GetComponent<ECSEngine::CollisionComponent>(id);
+                        col.previousCollisionBox = {{spawnPoint.x + col.collisionBox.topLeft.x,
+                                                     spawnPoint.y + col.collisionBox.topLeft.y},
+                                                    col.collisionBox.width, col.collisionBox.height};
+                    }
+                }
+                if (em.HasComponent<ECSEngine::MovementComponent>(id)) {
+                    em.GetComponent<ECSEngine::MovementComponent>(id).velocity = {0.f, 0.f};
+                }
+                if (em.HasComponent<ECSEngine::HealthComponent>(id)) {
+                    auto& h = em.GetComponent<ECSEngine::HealthComponent>(id);
+                    h.hp = h.maxHp;
+                    h.invulnTimer = 45;
+                    h.hitFlashTimer = 0;
+                }
+                if (em.HasComponent<ECSEngine::WeaponComponent>(id)) {
+                    em.GetComponent<ECSEngine::WeaponComponent>(id).killStreak = 0;
+                }
+                if (em.HasComponent<ECSEngine::SpriteComponent>(id)) {
+                    em.GetComponent<ECSEngine::SpriteComponent>(id).shaderName.clear();
+                }
+            }
+            float halfW = sc->GetWindowManager().GetWindowBounds().width * 0.5f;
+            for (const auto& ent : em) {
+                if (em.HasComponent<ECSEngine::CameraComponent>(ent.GetID())) {
+                    em.GetComponent<ECSEngine::CameraComponent>(ent.GetID()).position.x =
+                        std::max(spawnPoint.x, halfW);
+                }
+            }
+            e->PopScene();
+        };
         eng->AddScene(BuildOverlay(
             eng, won ? "ui_win.png" : "ui_gameover.png", true,
-            [](EngineV* e) { e->ClearScenes(); LaunchGameplay(e); },
+            onConfirm,
             [](EngineV* e) { e->ClearScenes(); e->AddScene(BuildMainMenu(e)); }));
     };
 
