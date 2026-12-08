@@ -1,5 +1,6 @@
 uniform sampler2D texture;
 uniform float u_time;
+
 void main() {
     vec4 c = texture2D(texture, gl_TexCoord[0].xy) * gl_Color;
     if (c.a < 0.05) discard;
