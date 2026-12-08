@@ -1,31 +1,128 @@
-Overview: To run the game we create the engine, then load our resources (sounds, textures, etc.) into it using their respective resource managers. We also load our background and gameplay maps. We then create a player, attach components for gravity, movement, sprite, input and collision, and assign them to its ID.
+Overview: To run this game, we create the ECSEngine, register shared sound effects into its SoundManager, and push the initial Main Menu scene. When the player starts the game, the Gameplay scene is dynamically created with its own managers, shaders, parallax background, foreground level, enemies, HUD interface, and the player entity.
+
+Engine and Scenes:
+- ECSEngine manages a stack of SceneView objects (Main Menu, Gameplay, Pause, Victory, and Game Over) and owns the shared SoundManager and WindowManager. Its Run() loop polls SFML events, updates and draws scenes, calls window->display(), and then applies scene changes at the end of the frame.
+- Each ECSScene owns its own EntityManager, SystemManager, WindowManager, SpriteManager, and ShaderManager. Scenes expose PausesBelow and DrawsBelow flags so Pause and End overlays can draw on top of a stationary game scene.
 
 Entity Manager:
-   - The Entity Manager stores entities in a vector called mEntities, where each entity's ID is its index in that vector. Another vector, mInvalid, tracks whether each entity is valid. We mark removed entities as invalid instead of deleting them, so the indices of the other entities do not change.
-   - When creating an entity, the manager assigns an ID based on the current size of mEntities. The entity is then added to the vector and marked as valid, and its component indices are initialized to kNullComponent, meaning that no components are attached yet.
-   - Components are stored separately by type in ComponentStorage objects inside a tuple. The Entity Manager maintains an index table that connects each entity to its components, allowing systems to retrieve specific components.
-   - AddComponent() attaches a component to an entity or updates an existing one. When a component is removed, its storage slot is marked invalid and added to a free list. This avoids unnecessary shifting of elements.
+- The Entity Manager stores entities in a vector called mEntities, where each entity's ID is its index in that vector. Another vector, mInvalid, tracks whether each entity is valid. We mark removed entities as invalid (acknowledging the efficiency/speed tradeoff).
+- When creating an entity, the manager assigns an ID based on the current size of mEntities. The entity is then added to the vector and marked as valid, and its component indices are initialized to kNullComponent.
+- Components are stored separately by type in ComponentStorage objects inside a tuple. The Entity Manager maintains an index table that connects each entity to its components, allowing systems to retrieve the components.
+- AddComponent() attaches a component to an entity or updates an existing one. When a component is removed, its storage slot is marked invalid and added to a free list.
 
 Resource Managers:
-- The Sound Manager registers sounds using their file paths and assigns them names so they can be accessed across the game. It stores audio data in mSoundBuffers and playable sound instances in mSoundInstances, and allows multiple sounds to use the same loaded audio data. Systems retrieve sounds using GetSound(soundName) and can play them without loading the files again.
-- The Sprite Manager loads textures and stores them in an unordered_map to avoid loading the same image repeatedly. When RegisterTexture() is called, it creates a sprite from the specified texture and stores it in a vector. Each sprite receives a SpriteID, which systems use with GetSprite() to retrieve the sprite for rendering.
-- The Window Manager creates and manages the SFML rendering window using a shared_ptr. It stores the camera's world position and scale, allowing the game to convert between world coordinates and screen coordinates. It also provides functions for changing the camera position, adjusting zoom, and drawing debugging rectangles.
+- The Sound Manager (owned by engine) registers sounds using their file paths and assigns them names so they can be accessed across all scenes. It stores audio data in mSoundBuffers (an unordered_map) and playable sound instances in mSoundInstances, allowing multiple sounds to share audio data. References returned by GetSound(soundName) remain valid as long as no new RegisterSound() call reallocates mSoundInstances. This is not a huge concern as the sound-setup is handled in the beginning of the game program.
+- The Sprite Manager (owned by scenes) packs all registered textures and runtime generated HUD images into a single 4096x4096 texture atlas (mTexture) with 2px padding and nearest neighbor filtering. RegisterTexture() and RegisterImage() copy each sprite into the atlas and return a SpriteID.
+- The Shader Manager (owned by scenes) loads and stores fragment shaders in an unordered_map<std::string, sf::Shader>. GetShader(shaderName) returns a sf::Shader* (or nullptr).
+- The Window Manager creates and manages the SFML rendering window using a shared_ptr, which is shared across scenes while each scene keeps its own camera center and world scale. It converts between world and screen coordinates and provides debug rectangle drawing.
 
 System Manager and Game Systems:
-- The System Manager stores the game's systems in a vector of unique_ptr, which manages their memory automatically. AddSystem() registers systems, and Run() executes them sequentially in the order they were added.
-- CollisionLateSystem stores each entity's previous collision box before it moves. InputSystem reads keyboard input and modifies the player's velocity to handle running, jumping, wall jumping, and dashing. GravitySystem applies acceleration to entities while accounting for collisions, falling speed, and temporarily disabled gravity. MovementSystem updates entity positions using their velocities, while CollisionSystem detects and resolves collisions with platforms, obstacles, and collectible stars.
-- ScoreSystem updates the numeric sprites displaying the player's score. CameraSystem adjusts the camera's horizontal position to follow the player, while SpriteSystem renders entities using their sprite and location components. SpawnSystem creates collectible stars at specified intervals and assigns them components such as location, movement, sprite, and collision.
-- The engine's Run() function repeatedly processes SFML events while the game window remains open. It clears the window and calls SystemManager::Run() to execute the registered systems. Finally, window->display() presents the completed frame before the loop repeats.
+- The System Manager (owned by scenes) stores systems in a vector of unique_ptr, which manages their memory automatically. AddSystem() registers systems, and Run(engine, scene, renderOnly) executes them in order. Systems override Run(EngineView*, SceneView*) and optionally IsRenderSystem() so frozen scenes below an overlay still render without updating.
+- ProcessEventsSystem reads SFML events from the engine, updates InputComponent bitsets, and triggers the Pause overlay when needed. OverlayMenuSystem handles confirm and quit actions.
+- CollisionLateSystem stores each entity's previous collision box before movement. InputSystem handles running, variable-height jumping, wall jumping, dashing, shooting, and player animation state switching. GravitySystem applies gravity and player wall-slide friction/audio. MovementSystem updates entity positions using their velocities.
+- EnemyAISystem controls the enemies. CombatCollisionSystem resolves collisions with terrain, spikes, projectiles, enemies, weapon/checkpoint pickups, and the rescue ship, while spawning explosion particles, triggering camera shake, and calling in an airstrike after every 5 kills.
+- GameStatusSystem updates particle/projectile lifetimes, invulnerability and hit-flash timers, targeted airstrike bomb firing, and the HUD status bars. AnimationSystem advances multi-frame SpriteComponents. ScoreSystem updates the 3-digit score display.
+- CameraSystem tracks the player using CameraComponent's hard/soft exclusion zones and applies decaying CameraShake offsets. SpriteSystem sorts visible sprites by (layer, shaderName), scrolls horizontally tiled parallax layers, and draws each group in a single sf::VertexArray (Triangles) draw call with the scene atlas texture and active shader.
 
 Game Components:
-- LocationComponent stores an entity's position in the world, which all other positions and bounding boxes are relative to. MovementComponent stores the entity's velocity in the X and Y directions. GravityComponent stores acceleration and a timer that allows gravity to be temporarily disabled.
-- CollisionComponent stores the current and previous collision rectangles, collision directions, and whether an entity is static or damaging. These flags allow systems to determine whether an entity is touching the ground, ceiling, or walls. RespawnComponent stores the location where an entity should return after dying.
-- CameraComponent stores the camera's world position, scale, exclusion regions, and tracking speed. CameraFollower stores the EntityID of the entity being followed, allowing CameraSystem to retrieve its position. CameraShake stores the duration and offset intended for temporarily shaking the camera.
-- InputComponent stores the entity ID, dash timer, and keyboard states using std::bitset. It maintains both the current and previous keyboard states to distinguish new key presses from held keys. InputSystem uses this information to control movement, jumping, and dashing.
-- ScoreComponent stores the current score, sprite IDs for digits 0-9, and entity IDs for displaying the score. SpawnComponent stores the spawner's entity ID, spawn type, sprite ID, spawning intervals, and remaining spawning events. SpriteComponent stores a sprite ID, its drawing bounds, and whether it uses world-space or screen-space coordinates.
+- LocationComponent stores an entity's world position, which bounding boxes and sprites are relative to. MovementComponent stores X/Y velocity. GravityComponent stores acceleration and a disable timer for dashing.
+- CollisionComponent stores current and previous collision rectangles, side contact flags (ground, ceiling, left/right walls), and static/damage flags. RespawnComponent stores the player's current checkpoint location.
+- CameraComponent stores world position, scale, hard/soft exclusion regions, and tracking speed. CameraFollower stores the tracked EntityID. CameraShake stores remaining frames and shake offset.
+- InputComponent stores the entity ID, dash timer, and current/previous keyboard states using std::bitset.
+- ScoreComponent stores the score, digit SpriteIDs, and digit EntityIDs. SpriteComponent stores the SpriteID, drawing bounds, world/screen space flag, layer, parallax factor, shader name, flipX/rotate90/tileHorizontal flags, tint color, and animation frame data.
+- Combat and HUD components (CombatComponents.h): HealthComponent stores HP, invulnerability, and hit-flash timers. WeaponComponent stores weapon tier, cooldown, kill streak, facing direction, and animation strips. ProjectileComponent stores owner, damage, lifetime, and splash radius. EnemyComponent stores enemy type, traversal bounds, fire timer, score value, and weapon drop info. PickupComponent, ParticleComponent, AirstrikeComponent, RescueComponent, and HudBarComponent store state for weapon upgrades, particles, airstrike ships, the extraction ship, and HUD bars.
 
 Game:
- - The platformer allows players to move, jump, wall jump, wall slide, and interact with obstacles using the movement and collision systems. Stars are generated by SpawnSystem and can be collected by the player to increase their score. The camera follows the player horizontally, and the player respawns at the start location after dying.
- - The project was tested and compiled by running the platformer and checking that everything worked together.
- - Saleh worked on the components and systems. Harsh worked on all the managers and the game.
+- We created an action platformer (~400 tiles) featuring 3 tiled parallax layers, 2 fragment shaders (heat_haze.frag on parallax layers and hit_flash.frag on damaged entities), animated soldier and enemy sprites. Defeating bosses drops weapon upgrades (increasing shooting speed) that also heal the player and set checkpoints. Reaching 5 gun kills summons an airstrike that target nearby enemies. Reaching the rescue ship at the end triggers the victory screen.
+- Part 2: Saleh worked on the components and systems. Harsh worked on all the managers and the game. Part 3: Saleh worked on AnimationSystem, DebugDrawSystem, OverlayMenuSystem, and ShaderManager. Harsh developed the game, scene management, all systems in CombatSystems, and refactoring some of the old code to adapt to the newer game.
+
+Assets:
+- Background landscape: https://opengameart.org/node/137570
+- Tileset: https://opengameart.org/content/space-merc-redux-platform-shmup-tileset
+- Enemies: https://opengameart.org/content/space-war-man-new-laser-and-enemies
+- Audio: https://kenney.nl/assets/sci-fi-sounds
+- Space ships: https://opengameart.org/content/space-ships-0
+
+AI:
+We used AI to generate the soldier textures, developing the game map (in main.cpp), writing the two shaders in /assets/, debugging several systems/components, and helping in developing combat mechanics in CombatSystems. All LOC written/edited by AI are marked as comments. Our reflection with AI use has been mixed, it caused us some problems along the way by completely misunderstanding the game architecture some of the times, but overall it did help us with a lot of some tedious tasks. Firstly, it was hard to find the right soldier texture we were looking for, hence Claude saved us some time by generating it. Secondly, developing a 400+ tile map is quite efficient using AI, as long as you review the map and adjust the platforms/enemies as needed. AI did make some mistakes, broke the score system; it stopped reseting when the player died, messed up the respawn mechanic (player would respawn if died from spikes but would start from the beginning if killed by a boss), and some other mistakes that we fixed later, but this was also with the benefit of finding us some really crucial bugs that we would normally miss (memory leak in the refactored SpriteComponent, templating errors, etc.). Overall, we found AI useful for tedious tasks/debugging but harmful when used to alter foundational logic/architecture. Here are the prompts throughout the project:
+
+1. <pasted assignment description> Here are all files in engine and platformer directory. Also, the rubric for Project 2 is attached. Now I'm trying to do Project 3 which is a continuation of Project 2. The rubric is attached as well. What do I need to do accomplish project 3 full marks excluding bonus? Currently the game is stupid and silly. I want to make a game similar to Duke Nukem Manhatten Project. Like not exactly but something like that. Let's say you start with a pistol and then later get an AR then a Machine gun etc. as bosses get harder and harder. I want the main guy to be a soldier with guns and the enemies to be robots. Lets say the plot is that the soldier crashes on a foreign planet that looks like mars and has to survive till the end where you find your fellow humans that landed a space ship to rescue you. Tell me where I could generate/create textures?
+
+Claude: Provided links for the resources used as above.
+
+2. We can do this for background layers https://opengameart.org/node/137570 this for the tilemap https://opengameart.org/content/space-merc-redux-platform-shmup-tileset this for enemies https://opengameart.org/content/space-war-man-new-laser-and-enemies this for audio https://kenney.nl/assets/sci-fi-sounds Do I need to worry about license/pay for these. are these compatible? I cant find a soldier one. Can you generate me 16 bit sprites for a solider, with animation for running, and animation for shooting a M4 rifle?\
+
+Claude: Generated bullet.png, white_px.png, ui_win.png, ui_pause.png, ui_menu.png, ui_gameover.png, soldier_sheet.png via Python script, generated both shaders as in assets/shaders.
+
+3. [100%] Built target ECSTest
+[100%] Building CXX object platformer/CMakeFiles/platformer.dir/main.cpp.o
+In file included from /Users/harsh/Desktop/School/CMPUT_350/CMPUT-350-Project-2/platformer/main.cpp:14:
+/Users/harsh/Desktop/School/CMPUT_350/CMPUT-350-Project-2/engine/ECSEngine.h:51:25: error: 
+      use 'template' keyword to treat 'is' as a dependent template
+      name
+   51 |                 if (ev->is<sf::Event::Closed>()) {
+      |                         ^
+      |                         template 
+/Users/harsh/Desktop/School/CMPUT_350/CMPUT-350-Project-2/engine/ECSEngine.h:55:42: error: 
+      use 'template' keyword to treat 'getIf' as a dependent template
+      name
+   55 |                 if (const auto* kp = ev->getIf<sf::Event::Key...
+      |                                          ^
+      |                                          template 
+2 errors generated.
+make[2]: *** [platformer/CMakeFiles/platformer.dir/main.cpp.o] Error 1
+make[1]: *** [platformer/CMakeFiles/platformer.dir/all] Error 2
+make: *** [all] Error 2
+harsh@MacBookAir build % 
+
+Claude: Edited main.cpp, SpriteManager.cpp, SpriteSystem.h, ShaderManager.h, ECSEngine.h
+
+4. Yo the game doesnt seem 5 mins to me, make it longer Like double/triple this . Also the flying enemies are too strong? I cant even shoot at them. Get rid of em. Also the ship sucks. Can you instead use this sprite to have the final ship in the end choose one of em? also the game never ends, put a page game sucess or sumn. like I reached the ship and nothing happened. Also can you do this, like after you get a few kills, you get a powerup where 3-4 of these ships come and damage/kill a lot of enemies near you.
+
+Claude: Edited main.cpp, CombatComponents.h, CombatSystems.h.
+
+5. Okay not enough platforms and traps, put a bit more. Also the airship looks silly why they flying veritically not horizontally, also the airships are a bit too much strong.
+
+Claude: Edited main.cpp, CombatComponents.h
+
+6. -Project-2/platformer/main.cpp:12:
+/Users/harsh/Desktop/School/CMPUT_350/CMPUT-350-Project-2/engine/CombatSystems.h:73:63: error: 
+      no member named 'flipX' in 'ECSEngine::SpriteComponent'
+   73 |   ...em.template GetComponent<SpriteComponent>(id).flipX = (dx < 0...
+      |      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ ^
+/Users/harsh/Desktop/School/CMPUT_350/CMPUT-350-Project-2/engine/CombatSystems.h:31:7: note: 
+      in instantiation of member function
+      'ECSEngine::EnemyAISystem<ECSEngine::LocationComponent,
+      ECSEngine::MovementComponent, ECSEngine::CollisionComponent,
+      ECSEngine::SpriteComponent, ECSEngine::SpawnComponent,
+      ECSEngine::CameraComponent, ECSEngine::CameraFollower,
+      ECSEngine::InputComponent, ECSEngine::GravityComponent,
+      ECSEngine::CameraShake, ECSEngine::ScoreComponent,
+      ECSEngine::RespawnComponent, ECSEngine::HealthComponent,
+      ECSEngine::WeaponComponent, ECSEngine::ProjectileComponent,
+      ECSEngine::EnemyComponent, ECSEngine::PickupComponent,
+      ECSEngine::ParticleComponent, ECSEngine::AirstrikeComponent,
+      ECSEngine::RescueComponent, ECSEngine::HudBarComponent>::Run'
+      requested here
+   31 | class EnemyAISystem : public System<Components...> {
+      |       ^
+c5 errors generated.
+
+Claude: Edited SpriteComponent.cpp
+
+7. I noticed the you died screen only comes sometimes? also is it possible for the airstrike to shoot the enemies not randomly? also can you write the score in the same font/theme as YOU DIED or other UI elements. Can you also write on top right what each bar stands for. 
+
+Claude: CombatComponents.h
+
+8. Now why is not starting from checkpoints? its starting from scratch? after your previous changes
+
+Claude: Edited main.cpp, CombatComponents.h
+
+9. How do I push/pop/clear scenes from inside a system without breaking the loop mid frame?
+
+Claude: Edited ECSEngine.h
+
+10. Okay now whats left to do, did I meet the rubric?
+
+Claude: On the code and gameplay side, yes—you've met every core requirement (75/75). What's left is purely verification, documentation, repo cleanup, and your slides (the remaining 25 points).
  

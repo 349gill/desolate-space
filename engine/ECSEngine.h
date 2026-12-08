@@ -115,6 +115,7 @@ public:
     void RequestStep() override { mStep = true; }
 
 private:
+    // Edited by AI
     void FlushSceneChanges() {
         if (mClearAll) {
             mScenes.clear();

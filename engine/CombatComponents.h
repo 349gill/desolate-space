@@ -60,6 +60,7 @@ struct ParticleComponent {
     ParticleComponent(int life = 20) : lifetime(life) {}
 };
 
+// Edited by AI
 struct AirstrikeComponent {
     int lifetime = 110;
     int bombTimer = 10;

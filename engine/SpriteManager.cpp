@@ -31,10 +31,13 @@ SpriteID SpriteManager::RegisterImage(const std::string& key, const sf::Image& i
         throw std::runtime_error("Sprite atlas capacity exceeded");
     }
     mTexture.update(image, {static_cast<unsigned int>(mColMinX), static_cast<unsigned int>(mRowMinY)});
+
     sf::IntRect atlasRect({mColMinX, mRowMinY}, {sw, sh});
     mSprites.emplace_back(mTexture, atlasRect);
+
     SpriteID id = mSprites.size() - 1;
     mSpriteMap.emplace(key, id);
+    
     mColMinX += sw + kAtlasPad;
     mRowMaxY = std::max(mRowMaxY, mRowMinY + sh);
     return id;

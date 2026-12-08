@@ -71,6 +71,7 @@ public:
             batch.clear();
         };
 
+        // Edited by AI
         auto emitQuad = [&](float x0, float y0, float x1, float y1, sf::IntRect tr,
                             bool flipX, bool rotate90, sf::Color col) {
             float u0 = static_cast<float>(tr.position.x);
@@ -111,6 +112,7 @@ public:
             const auto& sc = em.template GetComponent<SpriteComponent>(item.id);
             sf::IntRect tr = sm.GetRect(sc.textureID);
 
+            // Edited by AI
             if (sc.tileHorizontal) {
                 float h = sc.bounds.height;
                 float w = sc.bounds.width;
@@ -140,7 +142,7 @@ public:
                     continue;
                 }
             }
-            emitQuad(b.topLeft.x, b.topLeft.y, b.topLeft.x + b.width, b.topLeft.y + b.height, tr, sc.flipX, sc.rotate90, sc.tint);
+            emitQuad(b.topLeft.x, b.topLeft.y, b.topLeft.x + b.width, b.topLeft.y + b.height, tr, sc.flipX, sc.rotate90, sc.tint); // Edited by AI
         }
         if (started) flush(curShader);
         return kContinue;

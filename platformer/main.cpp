@@ -59,7 +59,7 @@ std::string gPath = "../../assets/";
 static ScenePtr BuildMainMenu(EngineV* engine);
 static void LaunchGameplay(EngineV* engine);
 
-// Utilities/helpers
+// Utilities/helpers: AI generated
 static E::CollisionComponent MakeBox(Point2D loc, Rect b, bool isStatic, bool dmg = false) {
     E::CollisionComponent c{};
     c.staticEntity = isStatic ? 1 : 0;
@@ -69,6 +69,7 @@ static E::CollisionComponent MakeBox(Point2D loc, Rect b, bool isStatic, bool dm
     return c;
 }
 
+// AI generated
 static bool InSpans(int col, std::initializer_list<std::pair<int, int>> spans) {
     for (auto [lo, hi] : spans) {
         if (col >= lo && col <= hi) return true;
@@ -76,6 +77,7 @@ static bool InSpans(int col, std::initializer_list<std::pair<int, int>> spans) {
     return false;
 }
 
+// AI generated
 static bool InList(int col, std::initializer_list<int> vals) {
     for (int v : vals) {
         if (col == v) return true;
@@ -83,6 +85,7 @@ static bool InList(int col, std::initializer_list<int> vals) {
     return false;
 }
 
+// AI generated
 static std::vector<SpriteID> LoadStrip(E::SpriteManager& sp, const std::string& file, int row, int count, float fw, float fh) {
     std::vector<SpriteID> ids;
     ids.reserve(static_cast<size_t>(count));
@@ -93,7 +96,7 @@ static std::vector<SpriteID> LoadStrip(E::SpriteManager& sp, const std::string& 
     return ids;
 }
 
-// Create HUD & Pixel Font, added to sprite atlas at runtime
+// Create HUD & Pixel Font, added to sprite atlas at runtime: AI generated
 static void DrawGlyph(sf::Image& img, char ch, unsigned int ox, unsigned int oy, sf::Color col) {
     static constexpr struct { char c; std::array<std::uint8_t, 7> r; } kFont[] = {
         {'0',{0x0E,0x11,0x13,0x15,0x19,0x11,0x0E}}, {'1',{0x04,0x0C,0x04,0x04,0x04,0x04,0x0E}},
@@ -109,6 +112,8 @@ static void DrawGlyph(sf::Image& img, char ch, unsigned int ox, unsigned int oy,
         {'S',{0x0F,0x10,0x10,0x0E,0x01,0x01,0x1E}}, {'T',{0x1F,0x04,0x04,0x04,0x04,0x04,0x04}},
         {'U',{0x11,0x11,0x11,0x11,0x11,0x11,0x0E}},
     };
+
+    // AI generated
     for (const auto& g : kFont) {
         if (g.c != ch) continue;
         for (unsigned int y = 0; y < 7; ++y)
@@ -180,6 +185,7 @@ static void BuildLevel(EM& em, SpriteID ground, SpriteID wall, SpriteID plat, Sp
         em.AddComponent(e, MakeBox({x, y}, {{0.f, 0.f}, 64.f, 64.f}, true, isSpike));
     };
 
+    // AI generated
     for (int col = 0; col < 420; ++col) {
         float x = static_cast<float>(col) * 64.f;
         bool dashGap = InSpans(col, {{120,125}, {235,240}, {248,253}, {362,367}});
@@ -209,6 +215,7 @@ static void BuildLevel(EM& em, SpriteID ground, SpriteID wall, SpriteID plat, Sp
     }
 }
 
+// AI generated
 static void SpawnEnemies(EM& em, const std::vector<SpriteID>& grunt, const std::vector<SpriteID>& turret, const std::vector<SpriteID>& boss, SpriteID eShot, SpriteID arPick, SpriteID mgPick) {
     using K = E::EnemyKind;
     using W = E::WeaponTier;
@@ -305,6 +312,7 @@ static void BuildHUD(EM& em, E::SpriteManager& sp, SpriteID pxSpr, float winW) {
     }
 }
 
+// Edited by AI
 static void RespawnAtCheckpoint(ScenePtr& sc) {
     auto& em = sc->GetEntityManager();
     Point2D spawn{200.f, 600.f};
