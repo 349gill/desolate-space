@@ -2,6 +2,8 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <array>
+#include <cstdint>
 
 #include "AnimationSystem.h"
 #include "CameraComponent.h"
@@ -95,6 +97,64 @@ static ScenePtr BuildOverlay(EngineV* engine, const std::string& panelFile,
     sm.AddSystem(std::make_unique<ECSEngine::OverlayMenuSystem<COMPONENTS>>(std::move(onOk), std::move(onBack)));
     sm.AddSystem(std::make_unique<ECSEngine::SpriteSystem<COMPONENTS>>());
     return sc;
+}
+
+// Helpers
+static void DrawGlyph(sf::Image& img, char ch, unsigned int ox, unsigned int oy, sf::Color col) {
+    static const struct { char c; std::array<std::uint8_t, 7> r; } kFont[] = {
+        {'0', {0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E}},
+        {'1', {0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E}},
+        {'2', {0x0E, 0x11, 0x01, 0x06, 0x08, 0x10, 0x1F}},
+        {'3', {0x0E, 0x11, 0x01, 0x06, 0x01, 0x11, 0x0E}},
+        {'4', {0x02, 0x06, 0x0A, 0x12, 0x1F, 0x02, 0x02}},
+        {'5', {0x1F, 0x10, 0x1E, 0x01, 0x01, 0x11, 0x0E}},
+        {'6', {0x0E, 0x10, 0x1E, 0x11, 0x11, 0x11, 0x0E}},
+        {'7', {0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08}},
+        {'8', {0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E}},
+        {'9', {0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C}},
+        {'C', {0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E}},
+        {'E', {0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F}},
+        {'G', {0x0E, 0x11, 0x10, 0x13, 0x11, 0x11, 0x0E}},
+        {'H', {0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11}},
+        {'I', {0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E}},
+        {'K', {0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11}},
+        {'N', {0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11}},
+        {'O', {0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E}},
+        {'P', {0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10}},
+        {'R', {0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11}},
+        {'S', {0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E}},
+        {'T', {0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04}},
+        {'U', {0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E}},
+    };
+    for (const auto& g : kFont) {
+        if (g.c != ch) continue;
+        for (unsigned int y = 0; y < 7; ++y) {
+            for (unsigned int x = 0; x < 5; ++x) {
+                if (g.r[y] & (0x10u >> x)) img.setPixel({ox + x, oy + y}, col);
+            }
+        }
+        return;
+    }
+}
+
+static void DrawPixelText(sf::Image& img, const std::string& text, unsigned int ox, unsigned int oy, sf::Color col) {
+    for (size_t i = 0; i < text.size(); ++i) {
+        DrawGlyph(img, text[i], ox + static_cast<unsigned int>(i) * 6u, oy, col);
+    }
+}
+
+static sf::Image MakeBorderedPanel(unsigned int w, unsigned int h) {
+    sf::Image img({w, h}, sf::Color(24, 14, 20, 225));
+    sf::Color border(235, 130, 80, 255);
+    for (unsigned int x = 0; x < w; ++x) {
+        img.setPixel({x, 0u}, border);
+        img.setPixel({x, h - 1u}, border);
+    }
+    for (unsigned int y = 0; y < h; ++y) {
+        img.setPixel({0u, y}, border);
+        img.setPixel({w - 1u, y}, border);
+    }
+    return img;
 }
 
 static void LaunchGameplay(EngineV* engine) {
@@ -250,7 +310,6 @@ static void LaunchGameplay(EngineV* engine) {
         em.AddComponent(e, ai);
     };
 
-    // Zone 1: Crash Site (Pistol -> Boss 1 drops AR)
     spawnEnemy(11.f, 620.f, ECSEngine::EnemyKind::kPatrol, 6, 48.f, gruntFrames);
     spawnEnemy(18.f, 620.f, ECSEngine::EnemyKind::kPatrol, 6, 48.f, gruntFrames);
     spawnEnemy(34.f, 620.f, ECSEngine::EnemyKind::kPatrol, 8, 48.f, gruntFrames);
@@ -262,7 +321,6 @@ static void LaunchGameplay(EngineV* engine) {
     spawnEnemy(96.f, 580.f, ECSEngine::EnemyKind::kBossWalker, 32, 92.f, bossFrames,
                true, ECSEngine::WeaponTier::kAR, arPick);
 
-    // Zone 2: Red Canyon (AR -> Boss 2 drops MG)
     spawnEnemy(112.f, 620.f, ECSEngine::EnemyKind::kPatrol, 10, 48.f, gruntFrames);
     spawnEnemy(136.f, 440.f, ECSEngine::EnemyKind::kBlaster, 12, 48.f, gruntFrames);
     spawnEnemy(144.f, 620.f, ECSEngine::EnemyKind::kPatrol, 12, 48.f, gruntFrames);
@@ -274,7 +332,6 @@ static void LaunchGameplay(EngineV* engine) {
     spawnEnemy(206.f, 580.f, ECSEngine::EnemyKind::kBossTurret, 54, 98.f, turretFrames,
                true, ECSEngine::WeaponTier::kMG, mgPick);
 
-    // Zone 3: Outpost Perimeter (MG -> Boss 3 drops Repair + Checkpoint)
     spawnEnemy(222.f, 620.f, ECSEngine::EnemyKind::kPatrol, 14, 52.f, gruntFrames);
     spawnEnemy(229.f, 620.f, ECSEngine::EnemyKind::kBlaster, 14, 52.f, gruntFrames);
     spawnEnemy(244.f, 620.f, ECSEngine::EnemyKind::kBlaster, 14, 52.f, gruntFrames);
@@ -287,7 +344,6 @@ static void LaunchGameplay(EngineV* engine) {
     spawnEnemy(314.f, 580.f, ECSEngine::EnemyKind::kBossWalker, 74, 102.f, bossFrames,
                true, ECSEngine::WeaponTier::kMG, mgPick);
 
-    // Zone 4: Extraction Ridge -> Final Command Mech -> Rescue Ship
     spawnEnemy(332.f, 440.f, ECSEngine::EnemyKind::kBlaster, 18, 52.f, gruntFrames);
     spawnEnemy(338.f, 620.f, ECSEngine::EnemyKind::kPatrol, 18, 52.f, gruntFrames);
     spawnEnemy(351.f, 300.f, ECSEngine::EnemyKind::kBlaster, 18, 52.f, gruntFrames);
@@ -333,34 +389,51 @@ static void LaunchGameplay(EngineV* engine) {
     em.AddComponent(player, pSpr);
     em.AddComponent(player, wep);
 
+    sf::Image scorePanel = MakeBorderedPanel(85u, 22u);
+    DrawPixelText(scorePanel, "SCORE", 6u, 7u, sf::Color(255, 235, 210, 255));
+    SpriteID scoreBgSpr = sp.RegisterImage("__hud_score_bg", scorePanel);
+    EntityID scoreBg = em.CreateEntity("score_bg");
+    em.AddComponent(scoreBg, ECSEngine::SpriteComponent{scoreBgSpr, {{12.f, 12.f}, 170.f, 44.f}, false, 4});
+
     ECSEngine::ScoreComponent score(0);
     for (int i = 0; i < 10; ++i) {
-        score.digitTextureID[i] = sp.RegisterTexture(
-            gPath + "hud_character_" + std::to_string(i) + ".png", {{0.f, 0.f}, 0.f, 0.f});
+        sf::Image dImg({7u, 9u}, sf::Color::Transparent);
+        DrawGlyph(dImg, static_cast<char>('0' + i), 1u, 1u, sf::Color(140, 230, 255, 255));
+        score.digitTextureID[i] = sp.RegisterImage("__hud_digit_" + std::to_string(i), dImg);
     }
     for (int i = 0; i < 3; ++i) {
         score.digitID[i] = em.CreateEntity("digit");
-        em.AddComponent(score.digitID[i], ECSEngine::LocationComponent{12.f + static_cast<float>(i) * 38.f, 12.f});
+        em.AddComponent(score.digitID[i], ECSEngine::LocationComponent{100.f + static_cast<float>(i) * 18.f, 24.f});
         em.AddComponent(score.digitID[i], ECSEngine::SpriteComponent{
-                                              score.digitTextureID[0], {{0.f, 0.f}, 36.f, 36.f}, false, 5});
+                                              score.digitTextureID[0], {{0.f, 0.f}, 14.f, 18.f}, false, 5});
     }
     em.AddComponent(em.CreateEntity("score"), score);
 
+    sf::Image statusPanel = MakeBorderedPanel(131u, 37u);
+    DrawPixelText(statusPanel, "HP", 5u, 4u, sf::Color(255, 235, 210, 255));
+    DrawPixelText(statusPanel, "GUN", 5u, 15u, sf::Color(255, 235, 210, 255));
+    DrawPixelText(statusPanel, "STRIKE", 5u, 26u, sf::Color(255, 235, 210, 255));
+    for (unsigned int ry : {5u, 16u, 27u}) {
+        for (unsigned int y = ry; y < ry + 6u; ++y) {
+            for (unsigned int x = 46u; x < 126u; ++x) {
+                statusPanel.setPixel({x, y}, sf::Color(45, 32, 42, 235));
+            }
+        }
+    }
+    SpriteID statusBgSpr = sp.RegisterImage("__hud_status_bg", statusPanel);
     EntityID hpBg = em.CreateEntity("hp_bg");
-    ECSEngine::SpriteComponent hpBgSpr(pxSpr, {{win.width - 196.f, 16.f}, 180.f, 44.f}, false, 4);
-    hpBgSpr.tint = sf::Color(25, 20, 28, 210);
-    em.AddComponent(hpBg, hpBgSpr);
+    em.AddComponent(hpBg, ECSEngine::SpriteComponent{statusBgSpr, {{win.width - 274.f, 12.f}, 262.f, 74.f}, false, 4});
 
     EntityID hpBar = em.CreateEntity("hp_bar");
-    em.AddComponent(hpBar, ECSEngine::SpriteComponent{pxSpr, {{win.width - 194.f, 18.f}, 176.f, 14.f}, false, 5});
+    em.AddComponent(hpBar, ECSEngine::SpriteComponent{pxSpr, {{win.width - 182.f, 22.f}, 160.f, 12.f}, false, 5});
     em.AddComponent(hpBar, ECSEngine::HudBarComponent{0});
 
     EntityID wepBar = em.CreateEntity("wep_bar");
-    em.AddComponent(wepBar, ECSEngine::SpriteComponent{pxSpr, {{win.width - 194.f, 36.f}, 58.f, 8.f}, false, 5});
+    em.AddComponent(wepBar, ECSEngine::SpriteComponent{pxSpr, {{win.width - 182.f, 44.f}, 53.33f, 12.f}, false, 5});
     em.AddComponent(wepBar, ECSEngine::HudBarComponent{1});
 
     EntityID airBar = em.CreateEntity("air_bar");
-    em.AddComponent(airBar, ECSEngine::SpriteComponent{pxSpr, {{win.width - 194.f, 48.f}, 0.f, 8.f}, false, 5});
+    em.AddComponent(airBar, ECSEngine::SpriteComponent{pxSpr, {{win.width - 182.f, 66.f}, 0.f, 12.f}, false, 5});
     em.AddComponent(airBar, ECSEngine::HudBarComponent{2});
 
     ECSEngine::CameraComponent cam;
@@ -419,7 +492,7 @@ static ScenePtr BuildMainMenu(EngineV* engine) {
 int main(int argc, char* argv[]) {
     if (argc >= 3 && std::string(argv[1]) == "-path") gPath = argv[2];
 
-    Engine engine(1024, 768, "Red Dust");
+    Engine engine(1024, 768, "Desolate Space");
     auto& sfx = engine.GetSoundManager();
     sfx.RegisterSound(gPath + "sfx_jump.ogg", "jump");
     sfx.RegisterSound(gPath + "sfx_bump.ogg", "land");

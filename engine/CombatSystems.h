@@ -129,17 +129,14 @@ public:
         return name;
     }
 
-    tSystemReturn Run(EngineView<Components...>*, SceneView<Components...>* scene) override {
+    tSystemReturn Run(EngineView<Components...>* engine, SceneView<Components...>* scene) override {
         auto& em = scene->GetEntityManager();
         int playerHp = 0;
         int playerStreak = 0;
         WeaponTier playerTier = WeaponTier::kPistol;
 
-        struct PendingBomb {
-            Point2D loc;
-            SpriteID spr;
-        };
-        std::vector<PendingBomb> bombs;
+        std::vector<Point2D> enemyTargets;
+        std::vector<EntityID> readyShips;
 
         size_t count = em.Size();
         for (EntityID id = 0; id < count; ++id) {
@@ -156,6 +153,16 @@ public:
                     continue;
                 }
             }
+            if (em.template HasComponent<EnemyComponent>(id) &&
+                em.template HasComponent<LocationComponent>(id)) {
+                Point2D el = em.template GetComponent<LocationComponent>(id).loc;
+                if (em.template HasComponent<CollisionComponent>(id)) {
+                    const auto& cb = em.template GetComponent<CollisionComponent>(id).collisionBox;
+                    el.x += cb.topLeft.x + cb.width * 0.5f;
+                    el.y += cb.topLeft.y + cb.height * 0.5f;
+                }
+                enemyTargets.push_back(el);
+            }
             if (em.template HasComponent<AirstrikeComponent>(id)) {
                 auto& air = em.template GetComponent<AirstrikeComponent>(id);
                 if (--air.lifetime <= 0) {
@@ -163,9 +170,7 @@ public:
                     continue;
                 }
                 if (--air.bombTimer <= 0 && em.template HasComponent<LocationComponent>(id)) {
-                    air.bombTimer = 26;
-                    Point2D p = em.template GetComponent<LocationComponent>(id).loc;
-                    bombs.push_back({{p.x + 28.f, p.y + 32.f}, air.bombSprite});
+                    readyShips.push_back(id);
                 }
             }
             if (em.template HasComponent<HealthComponent>(id)) {
@@ -188,10 +193,46 @@ public:
             }
         }
 
+        struct PendingBomb {
+            Point2D loc, vel;
+            SpriteID spr;
+        };
+        std::vector<PendingBomb> bombs;
+
+        for (EntityID sid : readyShips) {
+            auto& air = em.template GetComponent<AirstrikeComponent>(sid);
+            Point2D p = em.template GetComponent<LocationComponent>(sid).loc;
+            Point2D origin(p.x + 34.f, p.y + 34.f);
+
+            bool found = false;
+            Point2D best{};
+            float bestDist = 780.f;
+            for (const auto& t : enemyTargets) {
+                float d = std::hypot(t.x - origin.x, t.y - origin.y);
+                if (d < bestDist) {
+                    bestDist = d;
+                    best = t;
+                    found = true;
+                }
+            }
+            if (found) {
+                air.bombTimer = 20;
+                float dx = best.x - origin.x;
+                float dy = best.y - origin.y;
+                float inv = 18.f / std::max(bestDist, 1.f);
+                bombs.push_back({origin, {dx * inv, dy * inv}, air.bombSprite});
+            } else {
+                air.bombTimer = 5;
+            }
+        }
+
+        if (!bombs.empty()) {
+            engine->GetSoundManager().GetSound("ar").play();
+        }
         for (const auto& b : bombs) {
             EntityID eid = em.CreateEntity("abomb");
             em.AddComponent(eid, LocationComponent{b.loc});
-            em.AddComponent(eid, MovementComponent{4.f, 15.f});
+            em.AddComponent(eid, MovementComponent{b.vel});
             CollisionComponent bc{};
             bc.collisionBox = {{0.f, 0.f}, 24.f, 24.f};
             bc.previousCollisionBox = {b.loc, 24.f, 24.f};
@@ -199,7 +240,7 @@ public:
             SpriteComponent bs(b.spr, {{0.f, 0.f}, 26.f, 26.f}, true, 2);
             bs.tint = sf::Color(255, 195, 70);
             em.AddComponent(eid, bs);
-            em.AddComponent(eid, ProjectileComponent{true, 6, 70, 105.f, true});
+            em.AddComponent(eid, ProjectileComponent{true, 6, 80, 110.f, true});
         }
 
         for (const auto& e : em) {
@@ -209,17 +250,17 @@ public:
             int type = em.template GetComponent<HudBarComponent>(id).barType;
             auto& spr = em.template GetComponent<SpriteComponent>(id);
             if (type == 0) {
-                spr.bounds.width = static_cast<float>(std::max(0, playerHp)) * 17.6f;
+                spr.bounds.width = static_cast<float>(std::max(0, playerHp)) * 16.f;
                 spr.tint = (playerHp > 6) ? sf::Color(70, 220, 110)
                          : (playerHp > 3) ? sf::Color(240, 200, 50)
                                           : sf::Color(235, 65, 65);
             } else if (type == 1) {
-                spr.bounds.width = static_cast<float>(static_cast<int>(playerTier) + 1) * 58.f;
+                spr.bounds.width = static_cast<float>(static_cast<int>(playerTier) + 1) * 53.33f;
                 spr.tint = (playerTier == WeaponTier::kPistol) ? sf::Color(100, 190, 255)
                          : (playerTier == WeaponTier::kAR)     ? sf::Color(90, 235, 130)
                                                                : sf::Color(255, 205, 60);
             } else {
-                spr.bounds.width = static_cast<float>(std::clamp(playerStreak, 0, 5)) * 35.2f;
+                spr.bounds.width = static_cast<float>(std::clamp(playerStreak, 0, 5)) * 32.f;
                 spr.tint = sf::Color(255, 125, 45);
             }
         }
@@ -268,7 +309,15 @@ public:
             float rest = (isPlayer || em.template HasComponent<EnemyComponent>(id)) ? 0.f : -0.8f;
 
             if (isPlayer && locA.loc.y > 900.f) {
-                RespawnPlayer(engine, em, id);
+                if (DamagePlayer(engine, em, id, 2)) {
+                    triggeredEnd = true;
+                    endWon = false;
+                    break;
+                }
+                if (em.template HasComponent<RespawnComponent>(id)) {
+                    locA.loc = em.template GetComponent<RespawnComponent>(id).loc;
+                    moveA.velocity = {0.f, 0.f};
+                }
                 continue;
             }
 
@@ -323,7 +372,12 @@ public:
                 }
 
                 if (isPlayer && boxB.doesDamage) {
-                    RespawnPlayer(engine, em, id);
+                    if (DamagePlayer(engine, em, id, 2)) {
+                        triggeredEnd = true;
+                        endWon = false;
+                        break;
+                    }
+                    moveA.velocity.y = -18.f;
                     break;
                 }
 
@@ -427,7 +481,7 @@ public:
                     SpriteComponent airSpr(sid, {{0.f, 0.f}, 68.f, 68.f}, true, 3);
                     airSpr.rotate90 = true;
                     em.AddComponent(ship, airSpr);
-                    em.AddComponent(ship, AirstrikeComponent{105, 16 + static_cast<int>(i) * 8, mBombSprite});
+                    em.AddComponent(ship, AirstrikeComponent{105, 8 + static_cast<int>(i) * 6, mBombSprite});
                 }
                 engine->GetSoundManager().GetSound("pickup").play();
                 TriggerShake(em, 5.f, 5.f, 10);
@@ -539,44 +593,12 @@ private:
         return false;
     }
 
-    void RespawnPlayer(EngineView<Components...>* engine, EntityManager<Components...>& em,
-                       EntityID id) {
-        if (em.template HasComponent<RespawnComponent>(id) &&
-            em.template HasComponent<LocationComponent>(id)) {
-            Point2D spawn = em.template GetComponent<RespawnComponent>(id).loc;
-            em.template GetComponent<LocationComponent>(id).loc = spawn;
-            if (em.template HasComponent<CollisionComponent>(id)) {
-                auto& col = em.template GetComponent<CollisionComponent>(id);
-                col.previousCollisionBox = {{spawn.x + col.collisionBox.topLeft.x,
-                                             spawn.y + col.collisionBox.topLeft.y},
-                                            col.collisionBox.width, col.collisionBox.height};
-            }
-        }
-        if (em.template HasComponent<MovementComponent>(id)) {
-            em.template GetComponent<MovementComponent>(id).velocity = {0.f, 0.f};
-        }
-        if (em.template HasComponent<HealthComponent>(id)) {
-            auto& h = em.template GetComponent<HealthComponent>(id);
-            h.hp = h.maxHp;
-            h.invulnTimer = 45;
-            h.hitFlashTimer = 14;
-        }
-        if (em.template HasComponent<WeaponComponent>(id)) {
-            em.template GetComponent<WeaponComponent>(id).killStreak = 0;
-        }
-        if (em.template HasComponent<SpriteComponent>(id)) {
-            em.template GetComponent<SpriteComponent>(id).shaderName = "hit_flash";
-        }
-        TriggerShake(em, 9.f, 6.f, 10);
-        engine->GetSoundManager().GetSound("explode").play();
-    }
-
     bool DamagePlayer(EngineView<Components...>* engine, EntityManager<Components...>& em,
                       EntityID id, int dmg) {
         if (!em.template HasComponent<HealthComponent>(id)) return false;
         auto& h = em.template GetComponent<HealthComponent>(id);
         if (h.invulnTimer > 0) return false;
-        h.hp -= dmg;
+        h.hp = std::max(0, h.hp - dmg);
         h.invulnTimer = 45;
         h.hitFlashTimer = 14;
         if (em.template HasComponent<SpriteComponent>(id)) {

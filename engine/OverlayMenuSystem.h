@@ -19,11 +19,14 @@ public:
     }
 
     tSystemReturn Run(EngineView<Components...>* engine, SceneView<Components...>*) override {
+        if (mDelay > 0) {
+            --mDelay;
+            return kContinue;
+        }
         for (const sf::Event& ev : engine->GetFrameEvents()) {
             const auto* kp = ev.getIf<sf::Event::KeyPressed>();
             if (!kp) continue;
-            if ((kp->scancode == sf::Keyboard::Scancode::Enter ||
-                 kp->scancode == sf::Keyboard::Scancode::Space) && mOnConfirm) {
+            if (kp->scancode == sf::Keyboard::Scancode::Enter && mOnConfirm) {
                 mOnConfirm(engine);
                 return kContinue;
             }
@@ -40,6 +43,7 @@ public:
 private:
     Action mOnConfirm;
     Action mOnBack;
+    int mDelay = 18;
 };
 
 }
