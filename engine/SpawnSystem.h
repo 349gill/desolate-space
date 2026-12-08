@@ -1,5 +1,9 @@
 #pragma once
 
+#include "Scene.h"
+#include "CollisionComponent.h"
+#include "SpriteComponent.h"
+#include "LocationComponent.h"
 #include <random>
 
 #include "Entity.h"
@@ -14,8 +18,8 @@ public:
         return name;
     }
 
-    tSystemReturn Run(EngineView<Components...>* engine) override {
-        auto& entManager = engine->GetEntityManager();
+    tSystemReturn Run(EngineView<Components...>*, SceneView<Components...>* scene) override {
+        auto& entManager = scene->GetEntityManager();
         static std::mt19937 gen(std::random_device{}());
         std::uniform_real_distribution<float> speed(-5.f, 5.f);
 

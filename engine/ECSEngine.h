@@ -1,158 +1,143 @@
 #pragma once
 
+#include <algorithm>
+#include <cstddef>
+#include <memory>
+#include <optional>
+#include <string>
 #include <vector>
 
-#include "CameraComponent.h"
-#include "CollisionComponent.h"
-#include "EntityManager.h"
-#include "InputComponent.h"
-#include "LocationComponent.h"
-#include "MathUtil.h"
-#include "ScoreComponent.h"
+#include "Scene.h"
 #include "SoundManager.h"
-#include "SpawnComponent.h"
-#include "SpriteComponent.h"
-#include "SpriteManager.h"
-#include "SystemManager.h"
 #include "WindowManager.h"
 #include <SFML/Graphics.hpp>
-#include <SFML/Window.hpp>
 
 namespace ECSEngine {
 
 template <typename... Components>
 class EngineView {
 public:
+    virtual ~EngineView() = default;
     virtual SoundManager& GetSoundManager() = 0;
-    virtual SpriteManager& GetSpriteManager() = 0;
-    virtual EntityManager<Components...>& GetEntityManager() = 0;
     virtual WindowManager& GetWindowManager() = 0;
+    virtual std::shared_ptr<SceneView<Components...>> GetScene() = 0;
+    virtual std::shared_ptr<SceneView<Components...>> MakeScene() = 0;
+    virtual void AddScene(std::shared_ptr<SceneView<Components...>> scene) = 0;
+    virtual void PopScene(size_t count = 1) = 0;
+    virtual void ClearScenes() = 0;
+    virtual const std::vector<sf::Event>& GetFrameEvents() const = 0;
+    virtual float GetElapsedTime() const = 0;
+    virtual bool IsDebug() const = 0;
+    virtual void ToggleDebug() = 0;
+    virtual void ToggleRunning() = 0;
+    virtual void RequestStep() = 0;
 };
 
 template <typename... Components>
 class ECSEngine : public EngineView<Components...> {
 public:
-    ECSEngine(unsigned int width, unsigned int height, const std::string& name);
-    ~ECSEngine();
+    ECSEngine(unsigned int width, unsigned int height, const std::string& name)
+        : mWindowManager(width, height, name), mRunning(true), mStep(false), mDebug(false) {
+        mWindowManager.GetWindow()->setFramerateLimit(60);
+    }
+    ~ECSEngine() override = default;
 
-    void Run();
+    void Run() {
+        auto window = mWindowManager.GetWindow();
+        FlushSceneChanges();
+        while (window->isOpen() && !mScenes.empty()) {
+            mFrameEvents.clear();
+            while (const std::optional ev = window->pollEvent()) {
+                if (ev->template is<sf::Event::Closed>()) {
+                    window->close();
+                    return;
+                }
+                if (const auto* kp = ev->template getIf<sf::Event::KeyPressed>()) {
+                    if (kp->scancode == sf::Keyboard::Scancode::F1) ToggleDebug();
+                    else if (kp->scancode == sf::Keyboard::Scancode::F2) ToggleRunning();
+                    else if (kp->scancode == sf::Keyboard::Scancode::F3) RequestStep();
+                }
+                mFrameEvents.push_back(*ev);
+            }
+
+            size_t drawStart = mScenes.size() - 1;
+            while (drawStart > 0 && mScenes[drawStart]->DrawsBelow()) --drawStart;
+
+            size_t updateStart = mScenes.size() - 1;
+            while (updateStart > 0 && !mScenes[updateStart]->PausesBelow()) --updateStart;
+
+            window->clear(sf::Color(28, 12, 16));
+
+            std::vector<size_t> finished;
+            for (size_t i = std::min(drawStart, updateStart); i < mScenes.size(); ++i) {
+                bool canUpdate = (i >= updateStart) && (mRunning || mStep);
+                bool canDraw = (i >= drawStart);
+                if (canUpdate) {
+                    if (mScenes[i]->DoOneFrame(this, false) == kSceneDone) {
+                        finished.push_back(i);
+                    }
+                } else if (canDraw) {
+                    (void)mScenes[i]->DoOneFrame(this, true);
+                }
+            }
+            mStep = false;
+            window->display();
+
+            for (auto it = finished.rbegin(); it != finished.rend(); ++it) {
+                if (*it < mScenes.size()) {
+                    mScenes.erase(mScenes.begin() + static_cast<std::ptrdiff_t>(*it));
+                }
+            }
+            FlushSceneChanges();
+        }
+        window->close();
+    }
 
     SoundManager& GetSoundManager() override { return mSoundManager; }
-
-    SpriteManager& GetSpriteManager() override { return mSpriteManager; }
-
-    EntityManager<Components...>& GetEntityManager() override { return mEntityManager; }
-
     WindowManager& GetWindowManager() override { return mWindowManager; }
+    std::shared_ptr<SceneView<Components...>> GetScene() override { return mScenes.back(); }
 
-    SystemManager<Components...>& GetSystemManager() { return mSystemManager; }
+    std::shared_ptr<SceneView<Components...>> MakeScene() override {
+        auto ptr = new ECSScene<Components...>(mWindowManager);
+        return std::shared_ptr<ECSScene<Components...>>(ptr);
+    }
+
+    void AddScene(std::shared_ptr<SceneView<Components...>> scene) override {
+        mNewScenes.push_back(std::move(scene));
+    }
+    void PopScene(size_t count = 1) override { mPopCount += count; }
+    void ClearScenes() override { mClearAll = true; }
+    const std::vector<sf::Event>& GetFrameEvents() const override { return mFrameEvents; }
+    float GetElapsedTime() const override { return mClock.getElapsedTime().asSeconds(); }
+    bool IsDebug() const override { return mDebug; }
+    void ToggleDebug() override { mDebug = !mDebug; }
+    void ToggleRunning() override { mRunning = !mRunning; }
+    void RequestStep() override { mStep = true; }
 
 private:
-    bool ProcessEvents();
-    void DebugDraw();
+    void FlushSceneChanges() {
+        if (mClearAll) {
+            mScenes.clear();
+            mPopCount = 0;
+            mClearAll = false;
+        }
+        while (mPopCount > 0 && !mScenes.empty()) {
+            mScenes.pop_back();
+            --mPopCount;
+        }
+        for (auto& s : mNewScenes) mScenes.push_back(std::move(s));
+        mNewScenes.clear();
+    }
 
-    EntityManager<Components...> mEntityManager;
-    SystemManager<Components...> mSystemManager;
-    SpriteManager mSpriteManager;
-    SoundManager mSoundManager;
     WindowManager mWindowManager;
-
-    // For debugging - pause and step the engine
-    bool running, step;
-    int debug;
+    SoundManager mSoundManager;
+    std::vector<std::shared_ptr<SceneView<Components...>>> mScenes;
+    std::vector<std::shared_ptr<SceneView<Components...>>> mNewScenes;
+    std::vector<sf::Event> mFrameEvents;
+    sf::Clock mClock;
+    size_t mPopCount = 0;
+    bool mClearAll = false;
+    bool mRunning, mStep, mDebug;
 };
 
-template <typename... Components>
-ECSEngine<Components...>::ECSEngine(unsigned int width, unsigned int height, const std::string& name)
-    : mWindowManager(width, height, name), running(true), step(false), debug(0) 
-    { mWindowManager.GetWindow()->setFramerateLimit(60); }
-
-template <typename... Components>
-ECSEngine<Components...>::~ECSEngine() {}
-
-template <typename... Components>
-void ECSEngine<Components...>::Run() {
-    auto window = mWindowManager.GetWindow();
-    while (window->isOpen()) {
-        if (!ProcessEvents()) {
-            break; // Process events
-        };
-
-        if (!running && !step) continue;
-
-        step = false;
-        window->clear(); // Clear window
-
-        if (!mSystemManager.Run(this)) {
-            break; // Run systems
-        }
-
-        if (debug) {
-            DebugDraw();
-        }
-        window->display(); // Render frame
-    }
-    window->close();
 }
-
-// F1: Toggle debug drawing
-// F2: Pause
-// F3: Walk-through step
-template <typename... Components>
-bool ECSEngine<Components...>::ProcessEvents() {
-    auto window = mWindowManager.GetWindow();
-    while (const std::optional event = window->pollEvent()) {
-        if (event->template is<sf::Event::Closed>()) return false;
-
-        const auto* pressed = event->template getIf<sf::Event::KeyPressed>();
-        const auto* released = event->template getIf<sf::Event::KeyReleased>();
-        if (!pressed && !released) continue;
-
-        sf::Keyboard::Scancode code = pressed ? pressed->scancode : released->scancode;
-        if (code == sf::Keyboard::Scancode::Unknown) continue;
-        bool down = (pressed != nullptr);
-
-        if (down && code == sf::Keyboard::Scancode::F1) 
-        {
-            debug = !debug;
-        }
-        if (down && code == sf::Keyboard::Scancode::F2) 
-        {
-            running = !running;
-        }
-        if (down && code == sf::Keyboard::Scancode::F3) 
-        {
-            step = true;
-        }
-
-        // Process Input
-        for (const auto& entity : mEntityManager) {
-            EntityID id = entity.GetID();
-            if (!mEntityManager.IsValid(id)) continue;
-            if (!mEntityManager.template HasComponent<InputComponent>(id)) continue;
-            auto& input = mEntityManager.template GetComponent<InputComponent>(id);
-            input.keydown[static_cast<size_t>(code)] = down;
-        }
-    }
-    return true;
-}
-
-template <typename... Components>
-void ECSEngine<Components...>::DebugDraw() {
-    for (const auto& entity : mEntityManager) {
-        EntityID id = entity.GetID();
-        if (!mEntityManager.IsValid(id))
-            continue;
-        if (!mEntityManager.template HasComponent<LocationComponent>(id))
-            continue;
-        if (!mEntityManager.template HasComponent<CollisionComponent>(id))
-            continue;
-        
-        const Point2D& loc = mEntityManager.template GetComponent<LocationComponent>(id).loc;
-        const Rect& box = mEntityManager.template GetComponent<CollisionComponent>(id).collisionBox;
-        Rect world{Point2D(loc.x + box.topLeft.x, loc.y + box.topLeft.y), box.width, box.height};
-        mWindowManager.DebugFrameRect(world, 255, 0, 0);
-    }
-}
-
-}  // namespace ECSEngine

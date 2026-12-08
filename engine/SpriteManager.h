@@ -1,9 +1,11 @@
 #pragma once
 
+#include <string>
 #include <unordered_map>
 #include <vector>
 
 #include "MathUtil.h"
+#include <SFML/Graphics/Image.hpp>
 #include <SFML/Graphics/Sprite.hpp>
 #include <SFML/Graphics/Texture.hpp>
 
@@ -13,14 +15,21 @@ using SpriteID = size_t;
 
 class SpriteManager {
 public:
-    SpriteManager() = default;
+    SpriteManager();
     ~SpriteManager() = default;
     [[nodiscard]] SpriteID RegisterTexture(const std::string& texturePath, const Rect& sourceRect);
     sf::Sprite& GetSprite(SpriteID id);
+    sf::IntRect GetRect(SpriteID id) const;
+    sf::Texture& GetTexture() { return mTexture; }
+    const sf::Texture& GetTexture() const { return mTexture; }
 
 private:
+    unsigned int mAtlasSize;
+    int mRowMinY, mRowMaxY, mColMinX;
+    sf::Texture mTexture;
+    std::unordered_map<std::string, sf::Image> mImageCache;
+    std::unordered_map<std::string, SpriteID> mSpriteMap;
     std::vector<sf::Sprite> mSprites;
-    std::unordered_map<std::string, sf::Texture> mTextures;
 };
 
 }  // namespace ECSEngine

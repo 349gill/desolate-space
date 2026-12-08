@@ -111,6 +111,8 @@ public:
         return std::get<ComponentStorage<T>>(mComponents);
     }
 
+    size_t Size() const { return mEntities.size(); }
+
     using tEntity = std::vector<Entity>;
     using const_iterator = tEntity::const_iterator;
 

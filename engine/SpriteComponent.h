@@ -1,28 +1,47 @@
 #pragma once
 
-#include <bitset>
-#include <unordered_map>
+#include <string>
+#include <vector>
+#include <SFML/Graphics/Color.hpp>
 
 #include "MathUtil.h"
 #include "SpriteManager.h"
-#include <SFML/Graphics/Sprite.hpp>
-#include <SFML/Graphics/Texture.hpp>
 
 namespace ECSEngine {
 
-// The sprite rectangle is relative to the entity location in the world
-// This is only defined if an entity also has a LocationComponent.
-class SpriteComponent {
-public:
-    SpriteID textureID;
-    Rect bounds;
-    bool worldSpace;  // If false, this sprite is drawn in screen space instead of world space
-    SpriteComponent(SpriteID id, Rect bound, bool world){
-        textureID = id;
-        bounds = bound;
-        worldSpace = world;
-    } 
-private:
+struct SpriteComponent {
+    SpriteID textureID = 0;
+    Rect bounds{};
+    bool worldSpace = true;
+    int layer = 0;
+    float parallax = 1.f;
+    std::string shaderName;
+    bool flipX = false;
+    bool rotate90 = false;
+    bool tileHorizontal = false;
+    sf::Color tint = sf::Color::White;
+
+    std::vector<SpriteID> frames;
+    int frameDelay = 6;
+    int frameTimer = 0;
+    size_t currentFrame = 0;
+    bool loop = true;
+
+    SpriteComponent() = default;
+    SpriteComponent(SpriteID id, Rect bound, bool world, int lyr = 0, float par = 1.f,
+                    std::string shader = "")
+        : textureID(id), bounds(bound), worldSpace(world), layer(lyr), parallax(par),
+          shaderName(std::move(shader)) {}
+
+    void SetAnim(const std::vector<SpriteID>& newFrames, int delay = 6, bool shouldLoop = true) {
+        if (frames == newFrames) return;
+        frames = newFrames;
+        frameDelay = delay;
+        frameTimer = 0;
+        currentFrame = 0;
+        loop = shouldLoop;
+        if (!frames.empty()) textureID = frames[0];
+    }
 };
 
-}  // namespace ECSEngine
+}

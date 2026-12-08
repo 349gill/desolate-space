@@ -1,7 +1,7 @@
 #pragma once
-
+#include <memory>
+#include <string>
 #include <unordered_map>
-
 #include "MathUtil.h"
 #include <SFML/Graphics.hpp>
 #include <SFML/Window.hpp>
@@ -10,6 +10,7 @@ namespace ECSEngine {
 
 class WindowManager {
 public:
+    explicit WindowManager(std::shared_ptr<sf::RenderWindow> window);
     WindowManager(unsigned int width, unsigned int height, const std::string& title);
     ~WindowManager() = default;
     std::shared_ptr<sf::RenderWindow> GetWindow() const;

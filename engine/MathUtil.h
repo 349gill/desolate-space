@@ -5,8 +5,6 @@
 
 namespace ECSEngine {
 
-#include <cstdio>
-
 struct Point2D {
     float x, y;
     Point2D(float x = 0, float y = 0) : x(x), y(y) {}

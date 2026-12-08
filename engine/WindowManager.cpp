@@ -1,4 +1,5 @@
 #include "WindowManager.h"
+#include <cstdint>
 
 namespace ECSEngine {
 
@@ -7,6 +8,11 @@ WindowManager::WindowManager(unsigned int width, unsigned int height, const std:
         mWorldCenter = Point2D(width / 2.0f, height / 2.0f);
         mWorldUnitsPerPixel = 1.0f;
     }
+
+WindowManager::WindowManager(std::shared_ptr<sf::RenderWindow> window)
+    : mWindow(std::move(window)),
+      mWorldCenter(static_cast<float>(mWindow->getSize().x) / 2.0f, static_cast<float>(mWindow->getSize().y) / 2.0f),
+      mWorldUnitsPerPixel(1.0f) {}    
 
 Point2D WindowManager::GetWindowCenter() const {
     auto size = mWindow->getSize();
@@ -24,7 +30,11 @@ void WindowManager::DebugDrawRect(const Rect& r, int red, int green, int blue, i
     Rect w = WorldToWindow(r);
     sf::RectangleShape rect(sf::Vector2f(w.width, w.height));
     rect.setPosition(sf::Vector2f(w.topLeft.x, w.topLeft.y));
-    rect.setFillColor(sf::Color(red, green, blue, alpha));
+    rect.setFillColor(sf::Color(
+        static_cast<std::uint8_t>(red), 
+        static_cast<std::uint8_t>(green),
+        static_cast<std::uint8_t>(blue), 
+        static_cast<std::uint8_t>(alpha)));
     mWindow->draw(rect);
 }
 
@@ -33,7 +43,11 @@ void WindowManager::DebugFrameRect(const Rect& r, int red, int green, int blue, 
     sf::RectangleShape rect(sf::Vector2f(w.width, w.height));
     rect.setPosition(sf::Vector2f(w.topLeft.x, w.topLeft.y));
     rect.setFillColor(sf::Color::Transparent);
-    rect.setOutlineColor(sf::Color(red, green, blue, alpha));
+    rect.setOutlineColor(sf::Color(
+        static_cast<std::uint8_t>(red), 
+        static_cast<std::uint8_t>(green),
+        static_cast<std::uint8_t>(blue), 
+        static_cast<std::uint8_t>(alpha)));
     rect.setOutlineThickness(1.0f);
     mWindow->draw(rect);
 }

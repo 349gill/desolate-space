@@ -2,7 +2,7 @@
 
 #include <algorithm>
 #include <string>
-
+#include "Scene.h"
 #include "CollisionComponent.h"
 #include "LocationComponent.h"
 #include "SoundManager.h"
@@ -18,8 +18,8 @@ public:
         return name;
     }
 
-    tSystemReturn Run(EngineView<Components...>* engine) override {
-        auto& entityManager = engine->GetEntityManager();
+    tSystemReturn Run(EngineView<Components...>*, SceneView<Components...>* scene) override {
+        auto& entityManager = scene->GetEntityManager();
         for (const auto& entity : entityManager) {
             EntityID id = entity.GetID();
 
