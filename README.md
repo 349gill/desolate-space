@@ -19,4 +19,4 @@ This game uses several amazing textures obtained from the following developers/d
 - Tileset: https://opengameart.org/content/space-merc-redux-platform-shmup-tileset
 - Enemies: https://opengameart.org/content/space-war-man-new-laser-and-enemies
 - Audio: https://kenney.nl/assets/sci-fi-sounds
-- Shape ships: https://opengameart.org/content/space-ships-0
+- Space ships: https://opengameart.org/content/space-ships-0
