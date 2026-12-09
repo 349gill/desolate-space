@@ -22,7 +22,7 @@ System Manager and Game Systems:
 - CollisionLateSystem stores each entity's previous collision box before movement. InputSystem handles running, variable-height jumping, wall jumping, dashing, shooting, and player animation state switching. GravitySystem applies gravity and player wall-slide friction/audio. MovementSystem updates entity positions using their velocities.
 - EnemyAISystem controls the enemies. CombatCollisionSystem resolves collisions with terrain, spikes, projectiles, enemies, weapon/checkpoint pickups, and the rescue ship, while spawning explosion particles, triggering camera shake, and calling in an airstrike after every 5 kills.
 - GameStatusSystem updates particle/projectile lifetimes, invulnerability and hit-flash timers, targeted airstrike bomb firing, and the HUD status bars. AnimationSystem advances multi-frame SpriteComponents. ScoreSystem updates the 3-digit score display.
-- CameraSystem tracks the player using CameraComponent's hard/soft exclusion zones and applies decaying CameraShake offsets. SpriteSystem sorts visible sprites by (layer, shaderName), scrolls horizontally tiled parallax layers, and draws each group in a single sf::VertexArray (Triangles) draw call with the scene atlas texture and active shader.
+- CameraSystem tracks the player using CameraComponent's hard/soft exclusion zones and applies decaying CameraShake offsets. SpriteSystem sorts visible sprites by (layer and shaderName), scrolls horizontally tiled parallax layers, and draws each group in a single sf::VertexArray (Triangles) draw call with the scene atlas texture and active shader.
 
 Game Components:
 - LocationComponent stores an entity's world position, which bounding boxes and sprites are relative to. MovementComponent stores X/Y velocity. GravityComponent stores acceleration and a disable timer for dashing.
@@ -33,7 +33,7 @@ Game Components:
 - Combat and HUD components (CombatComponents.h): HealthComponent stores HP, invulnerability, and hit-flash timers. WeaponComponent stores weapon tier, cooldown, kill streak, facing direction, and animation strips. ProjectileComponent stores owner, damage, lifetime, and splash radius. EnemyComponent stores enemy type, traversal bounds, fire timer, score value, and weapon drop info. PickupComponent, ParticleComponent, AirstrikeComponent, RescueComponent, and HudBarComponent store state for weapon upgrades, particles, airstrike ships, the extraction ship, and HUD bars.
 
 Game:
-- We created an action platformer (~400 tiles) featuring 3 tiled parallax layers, 2 fragment shaders (heat_haze.frag on parallax layers and hit_flash.frag on damaged entities), animated soldier and enemy sprites. Defeating bosses drops weapon upgrades (increasing shooting speed) that also heal the player and set checkpoints. Reaching 5 gun kills summons an airstrike that target nearby enemies. Reaching the rescue ship at the end triggers the victory screen.
+- We created an action platformer (about 400 tiles) featuring 3 tiled parallax layers, 2 fragment shaders (heat_haze.frag on parallax layers and hit_flash.frag on damaged entities), animated player and enemy sprites. Defeating bosses drops weapon upgrades (increasing shooting speed) that also heal the player and set checkpoints. Reaching 5 gun kills summons an airstrike that target nearby enemies. Reaching the rescue ship at the end triggers the victory screen.
 - Part 2: Saleh worked on the components and systems. Harsh worked on all the managers and the game. Part 3: Saleh worked on AnimationSystem, DebugDrawSystem, OverlayMenuSystem, and ShaderManager. Harsh developed the game, scene management, all systems in CombatSystems, and refactoring some of the old code to adapt to the newer game.
 
 Assets:
@@ -50,9 +50,9 @@ We used AI to generate the soldier textures, developing the game map (in main.cp
 
 Claude: Provided links for the resources used as above.
 
-2. We can do this for background layers https://opengameart.org/node/137570 this for the tilemap https://opengameart.org/content/space-merc-redux-platform-shmup-tileset this for enemies https://opengameart.org/content/space-war-man-new-laser-and-enemies this for audio https://kenney.nl/assets/sci-fi-sounds Do I need to worry about license/pay for these. are these compatible? I cant find a soldier one. Can you generate me 16 bit sprites for a solider, with animation for running, and animation for shooting a M4 rifle?\
+2. We can do this for background layers https://opengameart.org/node/137570 this for the tilemap https://opengameart.org/content/space-merc-redux-platform-shmup-tileset this for enemies https://opengameart.org/content/space-war-man-new-laser-and-enemies this for audio https://kenney.nl/assets/sci-fi-sounds Do I need to worry about license/pay for these. are these compatible? I cant find a soldier one. Can you generate me 16 bit sprites for a solider, with animation for running, and animation for shooting a M4 rifle? I need to generate a game map too. Can you create a basic main.cpp with a map about double-triple the previous project's map in size?
 
-Claude: Generated bullet.png, white_px.png, ui_win.png, ui_pause.png, ui_menu.png, ui_gameover.png, soldier_sheet.png via Python script, generated both shaders as in assets/shaders.
+Claude: Generated bullet.png, white_px.png, ui_win.png, ui_pause.png, ui_menu.png, ui_gameover.png, soldier_sheet.png via Python script, generated both shaders as in assets/shaders. Created a new main.cpp.
 
 3. [100%] Built target ECSTest
 [100%] Building CXX object platformer/CMakeFiles/platformer.dir/main.cpp.o
@@ -77,7 +77,7 @@ harsh@MacBookAir build %
 
 Claude: Edited main.cpp, SpriteManager.cpp, SpriteSystem.h, ShaderManager.h, ECSEngine.h
 
-4. Yo the game doesnt seem 5 mins to me, make it longer Like double/triple this . Also the flying enemies are too strong? I cant even shoot at them. Get rid of em. Also the ship sucks. Can you instead use this sprite to have the final ship in the end choose one of em? also the game never ends, put a page game sucess or sumn. like I reached the ship and nothing happened. Also can you do this, like after you get a few kills, you get a powerup where 3-4 of these ships come and damage/kill a lot of enemies near you.
+4. Yo the map seems too small, make it longer Like double/triple this . Also the flying enemies are too strong? I cant even shoot at them. Get rid of em. Also the ship sucks. Can you instead use this sprite <provides link to the space-ships resource> to have the final ship in the end choose one of them? also the game never ends, generate a game sucess sprite or something. Like I reached the ship and nothing happened. Also can you do this, like after you get a few kills, you get a powerup where 3-4 of these ships come and damage/kill a lot of enemies near you.
 
 Claude: Edited main.cpp, CombatComponents.h, CombatSystems.h.
 
